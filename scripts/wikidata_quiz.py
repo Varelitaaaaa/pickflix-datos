@@ -518,6 +518,10 @@ def cinefilo(seed):
 
 def main():
     items = json.load(open(CAT))["items"]
+    # shortcut: con el catálogo grande de la API solo se hacen quizzes de los curados (id "cN") y los 600 de la API
+    # con más pop (el orden del catálogo ya es por popularidad); subir el tope si el tiempo del workflow lo permite.
+    cur = [x for x in items if re.fullmatch(r"c\d+", x.get("id", "c0"))]
+    items = cur + sorted((x for x in items if x not in cur), key=lambda x: -x["pop"])[:600]
     ids = match_catalog(items)
     have = {k: v for k, v in ids.items() if v}
     F = facts(sorted(set(have.values())))
