@@ -1,6 +1,6 @@
 name: Cines a revisar y plataformas marcadas
 
-# Cada mañana pregunta a Supabase qué cines han marcado los jugadores
+# Cada mañana pregunta a Supabase (variables del repo SUPABASE_URL y SUPABASE_ANON_KEY: la clave anon es pública) qué cines han marcado los jugadores
 # y deja la lista en www/data/cines_a_revisar.json para la tarea que actualiza los horarios.
 on:
   schedule:
@@ -17,8 +17,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Leer cines populares
         run: |
-          URL=$(grep -oP 'url:\s*"\K[^"]*' www/config.js || true)
-          KEY=$(grep -oP 'key:\s*"\K[^"]*' www/config.js || true)
+          URL="${{ vars.SUPABASE_URL }}"
+          KEY="${{ vars.SUPABASE_ANON_KEY }}"
           if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "Supabase sin configurar todavía"; exit 0; fi
           curl -sf "$URL/rest/v1/cines_populares?select=cine,provincia,jugadores&limit=40" \
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY" > /tmp/cines.json
@@ -29,8 +29,8 @@ jobs:
           PY
       - name: Plataformas que marcan los jugadores
         run: |
-          URL=$(grep -oP 'url:\s*"\K[^"]*' www/config.js || true)
-          KEY=$(grep -oP 'key:\s*"\K[^"]*' www/config.js || true)
+          URL="${{ vars.SUPABASE_URL }}"
+          KEY="${{ vars.SUPABASE_ANON_KEY }}"
           if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "Supabase sin configurar todavía"; exit 0; fi
           curl -sf "$URL/rest/v1/donde_votos?select=clave,plataforma,votos&limit=50000" \
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY" > /tmp/votos.json
