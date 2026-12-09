@@ -335,10 +335,13 @@ def film_questions(x, e, pools, rnd):
     chosen.sort(key=lambda c: c[0])
     n = len(chosen); out = []
     later = [set(c[1] for c in chosen[i + 1:]) for i in range(n)]
+    dichos = set()
     for i, (lvl, key, q, o, dato) in enumerate(chosen):
         # la curiosidad no puede chivar una respuesta que viene después
         cand = [c[4] for c in C if c[1] not in later[i] and c[1] != key]
-        cur = rnd.choice(cand) if cand else dato
+        nuevos = [c for c in cand if c not in dichos]  # que la misma curiosidad no salga tres veces
+        cur = rnd.choice(nuevos or cand) if cand else dato
+        dichos.add(cur)
         level = i + 1 if n == 10 else max(1, round(1 + i * 9 / (n - 1)))
         out.append([level, q, o, cur])
     return out
@@ -516,6 +519,9 @@ def cinefilo(seed):
     return out
 
 
+from humanizar import humanizar
+
+
 def main():
     items = json.load(open(CAT))["items"]
     # shortcut: con el catálogo grande de la API solo se hacen quizzes de los curados (id "cN") y los 600 de la API
@@ -538,8 +544,8 @@ def main():
     json.dump({"actualizado": datetime.date.today().isoformat(), "fuente": "Wikidata (CC0)", "peliculas": pel,
                "cinefilo": prev.get("cinefilo", [])}, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
     cin = cinefilo(datetime.date.today().isoformat())
-    data = {"actualizado": datetime.date.today().isoformat(), "fuente": "Wikidata (CC0)",
-            "peliculas": pel, "cinefilo": cin}
+    data = humanizar({"actualizado": datetime.date.today().isoformat(), "fuente": "Wikidata (CC0)",
+                      "peliculas": pel, "cinefilo": cin})
     json.dump(data, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
     print("Escrito", OUT, os.path.getsize(OUT) // 1024, "KB")
 
