@@ -1,0 +1,62 @@
+name: Quizzes desde Wikidata
+
+# Cada madrugada regenera los quizzes de todas las pelis del catálogo y el banco cinéfilo
+# a partir de Wikidata (datos CC0, uso comercial permitido) y los deja en www/data/quiz_auto.json.
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+    inputs:
+      light:
+        description: 'Prueba rápida (pocas pelis)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: quiz-wikidata
+  cancel-in-progress: false
+
+jobs:
+  quiz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generar quizzes
+        run: python3 -u scripts/wikidata_quiz.py ${{ inputs.light && '--light' || '' }}
+      - name: Comprobar
+        run: |
+          python3 - <<'PY'
+          import json
+          d=json.load(open('www/data/quiz_auto.json'))
+          bad=0
+          for k,qs in d['peliculas'].items():
+              for q in qs:
+                  o=q[2]
+                  if isinstance(o,list) and (len(o)!=4 or len(set(o))!=4): bad+=1
+          for q in d['cinefilo']:
+              o=q[2]
+              if isinstance(o,list) and (len(o)!=4 or len(set(o))!=4): bad+=1
+          print("pelis",len(d['peliculas']),"cinefilo",len(d['cinefilo']),"mal formadas",bad)
+          assert bad==0
+          PY
+      - name: Guardar
+        if: ${{ !inputs.light }}
+        run: |
+          git config user.name "pickflix-bot"
+          git config user.email "pickflix-bot@users.noreply.github.com"
+          git add www/data/quiz_auto.json scripts/cache/wikidata_ids.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Quizzes Wikidata $(date +%F)"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
+      - name: Muestra
+        uses: actions/upload-artifact@v4
+        with:
+          name: quiz_auto
+          path: www/data/quiz_auto.json

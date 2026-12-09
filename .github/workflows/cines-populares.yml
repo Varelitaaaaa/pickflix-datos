@@ -1,0 +1,49 @@
+name: Cines a revisar y plataformas marcadas
+
+# Cada mañana pregunta a Supabase qué cines han marcado los jugadores
+# y deja la lista en www/data/cines_a_revisar.json para la tarea que actualiza los horarios.
+on:
+  schedule:
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lista:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Leer cines populares
+        run: |
+          URL=$(grep -oP 'url:\s*"\K[^"]*' www/config.js || true)
+          KEY=$(grep -oP 'key:\s*"\K[^"]*' www/config.js || true)
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "Supabase sin configurar todavía"; exit 0; fi
+          curl -sf "$URL/rest/v1/cines_populares?select=cine,provincia,jugadores&limit=40" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" > /tmp/cines.json
+          python3 - <<'PY'
+          import json,datetime
+          d=json.load(open('/tmp/cines.json'))
+          json.dump({"actualizado":datetime.date.today().isoformat(),"cines":d},open('www/data/cines_a_revisar.json','w'),ensure_ascii=False,indent=1)
+          PY
+      - name: Plataformas que marcan los jugadores
+        run: |
+          URL=$(grep -oP 'url:\s*"\K[^"]*' www/config.js || true)
+          KEY=$(grep -oP 'key:\s*"\K[^"]*' www/config.js || true)
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "Supabase sin configurar todavía"; exit 0; fi
+          curl -sf "$URL/rest/v1/donde_votos?select=clave,plataforma,votos&limit=50000" \
+            -H "apikey: $KEY" -H "Authorization: Bearer $KEY" > /tmp/votos.json
+          python3 - <<'PY'
+          import json,datetime
+          V={}
+          for r in json.load(open('/tmp/votos.json')):
+              V.setdefault(r['clave'],{})[r['plataforma']]=r['votos']
+          json.dump({"actualizado":datetime.date.today().isoformat(),"votos":V},open('www/data/votos.json','w'),ensure_ascii=False,separators=(",",":"))
+          PY
+      - name: Guardar
+        run: |
+          git config user.name "pickflix-bot"
+          git config user.email "pickflix-bot@users.noreply.github.com"
+          git add www/data/cines_a_revisar.json www/data/votos.json || true
+          git diff --cached --quiet || (git commit -m "Cines a revisar $(date +%F)" && git push)
